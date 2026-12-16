@@ -232,7 +232,7 @@ function markdown(
   for (const { card, section: title } of list) {
     if (title !== section) out.push(`## ${title}`);
     section = title;
-    out.push(`### ${card.title}`, card.content.trim());
+    out.push(`### ${card.title}`, nest(card.content.trim()));
   }
   if (limits.length) {
     const line = (l: PermissionRule) =>
@@ -250,6 +250,17 @@ function markdown(
     );
   }
   return out.join("\n\n") + "\n";
+}
+
+/** Desce os títulos da peça para dentro do `###` dela. Bloco de código fica como está. */
+function nest(text: string): string {
+  let code = false;
+  const lines = text.split("\n").map((line) => {
+    if (/^\s*(```|~~~)/.test(line)) code = !code;
+    return { line, level: code ? 0 : (/^(#{1,6})\s/.exec(line)?.[1].length ?? 0) };
+  });
+  const top = Math.min(...lines.filter((l) => l.level).map((l) => l.level));
+  return lines.map(({ line, level }) => (level ? "#".repeat(Math.min(level - top + 4, 6)) + line.slice(level) : line)).join("\n");
 }
 
 // ---- Skills e comandos ------------------------------------------------------

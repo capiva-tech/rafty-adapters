@@ -125,6 +125,10 @@ const tests = {
     assert.deepEqual(gapOf("cursor", "runtime"), ["model", "hooks"]);
     assert.deepEqual(gaps(full, ["claude"]), []);
   },
+  "título dentro da peça fica abaixo do título dela": () => {
+    const md = out(["codex"], brain([{ type: "rule", title: "R", content: "# A\n## B\n```sh\n# c\n```" }]))["AGENTS.md"].content;
+    assert.match(md, /### R\n\n#### A\n##### B\n```sh\n# c\n```/);
+  },
   "peças com o mesmo título não se apagam": () => {
     const twin = brain([
       { type: "skill", title: "Release", content: "One." },
