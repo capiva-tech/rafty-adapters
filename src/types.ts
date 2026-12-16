@@ -1,4 +1,4 @@
-/** Formato de entrada = o que o endpoint /pull?format=json do origem-api devolve. */
+/** Formato de entrada = o que o endpoint /pull?format=json do rafty-api devolve. */
 export interface BrainCard {
   type:
     | "instruction"

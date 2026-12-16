@@ -1,11 +1,11 @@
-# origem-adapters
+# rafty-adapters
 
 Traduz um harness do Rafty para os arquivos que cada IA lê. Só funções puras, sem
 dependência de runtime: o CLI usa para gravar no disco e o site usa para mostrar o
 que cada IA recebe.
 
 ```ts
-import { adapt, gaps } from "origem-adapters";
+import { adapt, gaps } from "rafty-adapters";
 
 adapt(brain, ["claude", "cursor"]); // [{ path, content, risk, strategy, tools, cards }]
 gaps(brain, ["cursor"]);            // o que o Cursor não consegue cumprir
@@ -54,5 +54,5 @@ npm install
 npm test
 ```
 
-O site guarda uma cópia da saída em `origem-web/src/lib/adapters`. Depois de mudar
-algo aqui, rode `npm run sync:adapters` no `origem-web`.
+O site guarda uma cópia da saída em `rafty-web/src/lib/adapters`. Depois de mudar
+algo aqui, rode `npm run sync:adapters` no `rafty-web`.

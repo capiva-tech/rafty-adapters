@@ -1,5 +1,5 @@
 {
-  "name": "origem-adapters",
+  "name": "rafty-adapters",
   "version": "0.1.0",
   "description": "Translates a Rafty harness into the files each AI tool reads: Claude Code, Codex, Cursor, GitHub Copilot, Antigravity, Devin and anything that reads AGENTS.md.",
   "type": "module",
