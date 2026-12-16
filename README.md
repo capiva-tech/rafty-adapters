@@ -1,23 +1,23 @@
 # origem-adapters
 
-**Traduz um Brain do Origem para a config nativa de cada IA e aplica no seu repo com merge seguro.** Recebe o export do Brain (o que `GET /pull?format=json` devolve) e gera os arquivos que cada ferramenta lê — depois grava no disco preservando o que é seu.
+**Traduz um Brain do Rafty para a config nativa de cada IA e aplica no seu repo com merge seguro.** Recebe o export do Brain (o que `GET /pull?format=json` devolve) e gera os arquivos que cada ferramenta lê — depois grava no disco preservando o que é seu.
 
 Repositório **independente** (não-monorepo), ESM, TypeScript. A lib não tem dependências de runtime.
 
-## CLI: `origem-apply`
+## CLI: `rafty-apply`
 
 Materializa seu Brain nos arquivos de config do projeto atual.
 
 ```bash
-# leitura via token (link "Conectar com IA" no app Origem)
-ORIGEM_TOKEN=org_live_... npx origem-apply --dry-run
-ORIGEM_TOKEN=org_live_... npx origem-apply --targets claude
+# leitura via token (link "Conectar com IA" no app Rafty)
+RAFTY_TOKEN=org_live_... npx rafty-apply --dry-run
+RAFTY_TOKEN=org_live_... npx rafty-apply --targets claude
 ```
 
 | Opção | Efeito |
 |-------|--------|
-| `--token <t>` | Token de leitura (ou env `ORIGEM_TOKEN`). |
-| `--api <url>` | Base da API (ou env `ORIGEM_API_URL`). Default: produção. |
+| `--token <t>` | Token de leitura (ou env `RAFTY_TOKEN`). |
+| `--api <url>` | Base da API (ou env `RAFTY_API_URL`). Default: produção. |
 | `--out <dir>` | Diretório destino. Default: diretório atual. |
 | `--targets <alvos>` | Preset (`all`\|`claude`\|`universal`) ou lista: `claude,cursor,mcp`. |
 | `--dry-run` | Só mostra o plano (`＋` criar, `~` atualizar, `=` sem mudança). |
@@ -44,9 +44,9 @@ Presets: `claude` = todas as superfícies do Claude Code; `universal` = só `AGE
 
 ## Estratégias de escrita
 
-- **managed-block** — injeta entre marcadores `<!-- ORIGEM:START/END -->` e **preserva** o resto do arquivo (suas anotações no CLAUDE.md/AGENTS.md sobrevivem). Idempotente.
-- **merge-json** — deep-merge no JSON existente: objetos recursivos, arrays concatenados+dedup, escalar do Origem vence. Mantém suas chaves.
-- **whole-file** — arquivos dos quais o Origem é dono; sobrescreve.
+- **managed-block** — injeta entre marcadores `<!-- RAFTY:START/END -->` e **preserva** o resto do arquivo (suas anotações no CLAUDE.md/AGENTS.md sobrevivem). Idempotente.
+- **merge-json** — deep-merge no JSON existente: objetos recursivos, arrays concatenados+dedup, escalar do Rafty vence. Mantém suas chaves.
+- **whole-file** — arquivos dos quais o Rafty é dono; sobrescreve.
 
 ## Uso como biblioteca
 
@@ -54,7 +54,7 @@ Presets: `claude` = todas as superfícies do Claude Code; `universal` = só `AGE
 import { adapt, plan } from "origem-adapters";
 import { fetchBrain } from "origem-adapters";
 
-const brain = await fetchBrain({ token: process.env.ORIGEM_TOKEN! });
+const brain = await fetchBrain({ token: process.env.RAFTY_TOKEN! });
 const files = adapt(brain, ["claude", "cursor"]);   // OutputFile[] { target, path, content, risk, strategy }
 
 // engine puro (sem IO) — você fornece o leitor de disco:

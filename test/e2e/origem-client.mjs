@@ -1,16 +1,16 @@
-// Cliente de e2e do Origem: fala com a API REAL (produção por padrão).
+// Cliente de e2e do Rafty: fala com a API REAL (produção por padrão).
 // Usa só fetch; nenhuma dependência. Credenciais vêm do ambiente.
 //
 //   ORIGEM_E2E_EMAIL / ORIGEM_E2E_PASSWORD   conta de teste (obrigatório)
 //   ORIGEM_E2E_MEMBER_EMAIL / _PASSWORD      segunda conta (testes de organização)
-//   ORIGEM_API_URL                           default https://origem-ai.web.app
-//   ORIGEM_CALLABLE_URL                      default …cloudfunctions.net/api
-//   ORIGEM_FIREBASE_API_KEY                  web API key pública do projeto
+//   RAFTY_API_URL                           default https://origem-ai.web.app
+//   RAFTY_CALLABLE_URL                      default …cloudfunctions.net/api
+//   RAFTY_FIREBASE_API_KEY                  web API key pública do projeto
 
-export const API_URL = (process.env.ORIGEM_API_URL || "https://origem-ai.web.app").replace(/\/$/, "");
+export const API_URL = (process.env.RAFTY_API_URL || "https://origem-ai.web.app").replace(/\/$/, "");
 export const CALLABLE_URL =
-  process.env.ORIGEM_CALLABLE_URL || "https://southamerica-east1-origem-ai.cloudfunctions.net/api";
-const FIREBASE_KEY = process.env.ORIGEM_FIREBASE_API_KEY || "AIzaSyA83GHqlqJqT10p3HzsE8eMYjy_q4tAhPU";
+  process.env.RAFTY_CALLABLE_URL || "https://southamerica-east1-origem-ai.cloudfunctions.net/api";
+const FIREBASE_KEY = process.env.RAFTY_FIREBASE_API_KEY || "AIzaSyA83GHqlqJqT10p3HzsE8eMYjy_q4tAhPU";
 
 export function requireEnv(name) {
   const v = process.env[name];

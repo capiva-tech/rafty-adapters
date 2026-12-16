@@ -47,7 +47,7 @@ export type Risk = "safe" | "privileged";
  * Estratégia de escrita:
  * - "managed-block": mescla dentro de marcadores, preservando o resto do arquivo
  *   (arquivos compartilhados com o usuário: CLAUDE.md, AGENTS.md…).
- * - "whole-file": o Origem é dono do arquivo inteiro (arquivos gerados).
+ * - "whole-file": o Rafty é dono do arquivo inteiro (arquivos gerados).
  * - "merge-json": deep-merge das chaves de topo (settings.json).
  */
 export type WriteStrategy = "managed-block" | "whole-file" | "merge-json";

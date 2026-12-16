@@ -84,7 +84,7 @@ assert.deepEqual(
   ["Bash(ls)", "Bash(npm run *)"].sort(),
   "arrays concatenados+dedup"
 );
-assert.equal(result.model, "claude-opus-4-8", "chave do Origem aplicada");
+assert.equal(result.model, "claude-opus-4-8", "chave do Rafty aplicada");
 ok("merge-json faz deep-merge preservando o disco");
 
 // 5. deepMerge dedup direto
@@ -100,6 +100,13 @@ assert.equal(claudePlan.action, "create", "arquivo inexistente = create");
 const p2 = planFile(byPath["CLAUDE.md"], claudePlan.content);
 assert.equal(p2.action, "unchanged", "reaplicar conteúdo idêntico = unchanged");
 ok("plan() calcula create/update/unchanged");
+
+// Arquivo escrito com o nome anterior (Origem): troca o bloco, não empilha outro
+const legacyDoc = "# Notas\n\n<!-- ORIGEM:START — bloco gerenciado pelo Origem. -->\nvelho\n<!-- ORIGEM:END -->\n\nrodapé\n";
+const migrated = injectManagedBlock(legacyDoc, "custa $& e $1");
+assert.ok(!/ORIGEM|velho/.test(migrated) && migrated.includes("custa $& e $1"));
+assert.ok(migrated.startsWith("# Notas") && migrated.endsWith("rodapé\n"));
+ok("managed-block migra o marcador antigo");
 
 // 7. targets seletivos
 const only = adapt(brain, ["agents"]);

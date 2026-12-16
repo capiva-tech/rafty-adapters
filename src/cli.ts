@@ -6,7 +6,7 @@ import { plan, PlannedFile } from "./apply.js";
 import { fetchBrain } from "./fetch-brain.js";
 
 /**
- * origem-apply — materializa um Brain do Origem nos arquivos de config nativos
+ * rafty-apply — materializa um Brain do Rafty nos arquivos de config nativos
  * (CLAUDE.md, AGENTS.md, .cursor/rules, .mcp.json, .claude/*). O INVERSO da ingestão.
  */
 
@@ -28,8 +28,8 @@ interface Args {
 
 function parseArgs(argv: string[]): Args {
   const a: Args = {
-    token: process.env.ORIGEM_TOKEN,
-    api: process.env.ORIGEM_API_URL,
+    token: process.env.RAFTY_TOKEN || process.env.ORIGEM_TOKEN,
+    api: process.env.RAFTY_API_URL || process.env.ORIGEM_API_URL,
     out: process.cwd(),
     targets: ALL_TARGETS,
     dryRun: false,
@@ -57,14 +57,14 @@ function parseArgs(argv: string[]): Args {
   return a;
 }
 
-const HELP = `origem-apply — aplica seu Brain do Origem nos arquivos de config da IA.
+const HELP = `rafty-apply — aplica seu Brain do Rafty nos arquivos de config da IA.
 
 Uso:
-  ORIGEM_TOKEN=org_live_... origem-apply [opções]
+  RAFTY_TOKEN=org_live_... rafty-apply [opções]
 
 Opções:
-  --token <t>            Token de leitura (ou env ORIGEM_TOKEN).
-  --api <url>            Base da API (ou env ORIGEM_API_URL). Default: prod.
+  --token <t>            Token de leitura (ou env RAFTY_TOKEN).
+  --api <url>            Base da API (ou env RAFTY_API_URL). Default: prod.
   --out <dir>            Diretório destino. Default: diretório atual.
   --targets <alvos>      Preset (all|claude|universal) ou lista: claude,cursor,mcp.
   --dry-run              Só mostra o plano, não grava nada.
@@ -87,7 +87,7 @@ async function main() {
     return;
   }
   if (!args.token) {
-    console.error("Erro: token ausente. Passe --token ou defina ORIGEM_TOKEN.\n");
+    console.error("Erro: token ausente. Passe --token ou defina RAFTY_TOKEN.\n");
     console.error(HELP);
     process.exit(1);
   }
@@ -149,6 +149,6 @@ async function main() {
 }
 
 main().catch((err) => {
-  console.error("Falha no origem-apply:", (err as Error).message);
+  console.error("Falha no rafty-apply:", (err as Error).message);
   process.exit(1);
 });

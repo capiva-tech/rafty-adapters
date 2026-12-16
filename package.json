@@ -1,18 +1,19 @@
 {
   "name": "origem-adapters",
   "version": "0.1.0",
-  "description": "Traduz um Brain do Origem para o formato de config de cada IA (AGENTS.md, CLAUDE.md, .cursor/rules, .mcp.json…) e aplica no repo com merge seguro. Inclui a CLI origem-apply.",
+  "description": "Traduz um Brain do Rafty para o formato de config de cada IA (AGENTS.md, CLAUDE.md, .cursor/rules, .mcp.json…) e aplica no repo com merge seguro. Inclui a CLI rafty-apply.",
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "bin": {
+    "rafty-apply": "dist/cli.js",
     "origem-apply": "dist/cli.js"
   },
   "files": [
     "dist"
   ],
   "keywords": [
-    "origem",
+    "rafty",
     "ai",
     "agents",
     "claude",

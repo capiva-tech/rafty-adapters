@@ -1,5 +1,5 @@
 // e2e: peças que executam ou ampliam permissões só são gravadas com confirmação.
-// Harness real na API; o `origem-apply` construído (dist/cli.js) materializa num
+// Harness real na API; o `rafty-apply` construído (dist/cli.js) materializa num
 // diretório temporário, sem e com --allow-privileged.
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync } from "node:fs";
@@ -33,13 +33,13 @@ await run([[
     const h = await createHarness(s, "e2e adapters privileged", PIECES);
     try {
       const key = await createToken(s, h.brainId);
-      const plain = mkdtempSync(join(tmpdir(), "origem-apply-"));
+      const plain = mkdtempSync(join(tmpdir(), "rafty-apply-"));
       const out1 = apply(key, plain);
       for (const f of SAFE) assert(existsSync(join(plain, f)), `peça comum não gravada: ${f}\n${out1}`);
       for (const f of PRIV) assert(!existsSync(join(plain, f)), `peça privilegiada gravada sem confirmação: ${f}`);
       assert(/PRIVILEGIADO/.test(out1), "o apply não avisou quais foram pulados");
 
-      const allowed = mkdtempSync(join(tmpdir(), "origem-apply-"));
+      const allowed = mkdtempSync(join(tmpdir(), "rafty-apply-"));
       apply(key, allowed, ["--allow-privileged"]);
       for (const f of [...SAFE, ...PRIV]) assert(existsSync(join(allowed, f)), `com --allow-privileged faltou ${f}`);
     } finally {

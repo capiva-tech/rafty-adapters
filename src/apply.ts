@@ -8,10 +8,13 @@ import { OutputFile, Risk, TargetId, WriteStrategy } from "./types.js";
  * Isso mantém tudo testável e determinístico.
  */
 
-/** Marcadores do bloco gerenciado pelo Origem em arquivos compartilhados (markdown). */
+/** Marcadores do bloco gerenciado pelo Rafty em arquivos compartilhados (markdown). */
 export const BLOCK_START =
-  "<!-- ORIGEM:START — bloco gerenciado pelo Origem. Não edite aqui dentro; edite no app. -->";
-export const BLOCK_END = "<!-- ORIGEM:END -->";
+  "<!-- RAFTY:START — bloco gerenciado pelo Rafty. Não edite aqui dentro; edite no app. -->";
+export const BLOCK_END = "<!-- RAFTY:END -->";
+
+/** Marcadores do nome anterior (Origem): reconhecidos na leitura, trocados na escrita. */
+const LEGACY_BLOCK = /<!-- ORIGEM:START[^\n]*-->[\s\S]*?<!-- ORIGEM:END -->/;
 
 export type ApplyAction = "create" | "update" | "unchanged";
 
@@ -41,6 +44,11 @@ export function injectManagedBlock(existing: string | null, generated: string): 
 
   if (existing == null || existing.trim() === "") return `${block}\n`;
 
+  // Função no replace: o conteúdo pode ter `$&` e afins, que não são padrões aqui.
+  if (!existing.includes(BLOCK_START) && LEGACY_BLOCK.test(existing)) {
+    return existing.replace(LEGACY_BLOCK, () => block);
+  }
+
   const start = existing.indexOf(BLOCK_START);
   const end = existing.indexOf(BLOCK_END);
   if (start !== -1 && end !== -1 && end > start) {
@@ -56,7 +64,7 @@ export function injectManagedBlock(existing: string | null, generated: string): 
  * Deep-merge genérico pra merge-json:
  * - objetos: mescla recursivamente
  * - arrays: concatena e deduplica (permissões, allow-lists…)
- * - escalares: o gerado (Origem) vence, mas chaves não-tocadas do disco ficam.
+ * - escalares: o gerado (Rafty) vence, mas chaves não-tocadas do disco ficam.
  */
 export function deepMerge(
   base: Record<string, unknown>,
