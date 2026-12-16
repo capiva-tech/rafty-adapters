@@ -101,13 +101,6 @@ const p2 = planFile(byPath["CLAUDE.md"], claudePlan.content);
 assert.equal(p2.action, "unchanged", "reaplicar conteúdo idêntico = unchanged");
 ok("plan() calcula create/update/unchanged");
 
-// Arquivo escrito com o nome anterior (Origem): troca o bloco, não empilha outro
-const legacyDoc = "# Notas\n\n<!-- ORIGEM:START — bloco gerenciado pelo Origem. -->\nvelho\n<!-- ORIGEM:END -->\n\nrodapé\n";
-const migrated = injectManagedBlock(legacyDoc, "custa $& e $1");
-assert.ok(!/ORIGEM|velho/.test(migrated) && migrated.includes("custa $& e $1"));
-assert.ok(migrated.startsWith("# Notas") && migrated.endsWith("rodapé\n"));
-ok("managed-block migra o marcador antigo");
-
 // 7. targets seletivos
 const only = adapt(brain, ["agents"]);
 assert.ok(only.length === 1 && only[0].path === "AGENTS.md", "adapt(brain, ['agents']) só AGENTS.md");

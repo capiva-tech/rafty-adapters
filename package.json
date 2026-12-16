@@ -6,8 +6,7 @@
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "bin": {
-    "rafty-apply": "dist/cli.js",
-    "origem-apply": "dist/cli.js"
+    "rafty-apply": "dist/cli.js"
   },
   "files": [
     "dist"

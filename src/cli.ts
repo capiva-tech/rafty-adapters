@@ -28,8 +28,8 @@ interface Args {
 
 function parseArgs(argv: string[]): Args {
   const a: Args = {
-    token: process.env.RAFTY_TOKEN || process.env.ORIGEM_TOKEN,
-    api: process.env.RAFTY_API_URL || process.env.ORIGEM_API_URL,
+    token: process.env.RAFTY_TOKEN,
+    api: process.env.RAFTY_API_URL,
     out: process.cwd(),
     targets: ALL_TARGETS,
     dryRun: false,

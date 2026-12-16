@@ -23,7 +23,7 @@ export interface BrainCard {
 }
 
 export interface BrainExport {
-  origem?: { version: number; revision?: number | null };
+  rafty?: { version: number; revision?: number | null };
   brain: {
     id?: string;
     name: string;

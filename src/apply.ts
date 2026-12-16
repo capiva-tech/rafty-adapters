@@ -13,9 +13,6 @@ export const BLOCK_START =
   "<!-- RAFTY:START — bloco gerenciado pelo Rafty. Não edite aqui dentro; edite no app. -->";
 export const BLOCK_END = "<!-- RAFTY:END -->";
 
-/** Marcadores do nome anterior (Origem): reconhecidos na leitura, trocados na escrita. */
-const LEGACY_BLOCK = /<!-- ORIGEM:START[^\n]*-->[\s\S]*?<!-- ORIGEM:END -->/;
-
 export type ApplyAction = "create" | "update" | "unchanged";
 
 export interface PlannedFile {
@@ -43,11 +40,6 @@ export function injectManagedBlock(existing: string | null, generated: string): 
   const block = `${BLOCK_START}\n${core}\n${BLOCK_END}`;
 
   if (existing == null || existing.trim() === "") return `${block}\n`;
-
-  // Função no replace: o conteúdo pode ter `$&` e afins, que não são padrões aqui.
-  if (!existing.includes(BLOCK_START) && LEGACY_BLOCK.test(existing)) {
-    return existing.replace(LEGACY_BLOCK, () => block);
-  }
 
   const start = existing.indexOf(BLOCK_START);
   const end = existing.indexOf(BLOCK_END);
