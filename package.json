@@ -1,35 +1,32 @@
 {
   "name": "origem-adapters",
   "version": "0.1.0",
-  "description": "Traduz um Brain do Rafty para o formato de config de cada IA (AGENTS.md, CLAUDE.md, .cursor/rules, .mcp.json…) e aplica no repo com merge seguro. Inclui a CLI rafty-apply.",
+  "description": "Translates a Rafty harness into the files each AI tool reads: Claude Code, Codex, Cursor, GitHub Copilot, Antigravity, Devin and anything that reads AGENTS.md.",
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
-  "bin": {
-    "rafty-apply": "dist/cli.js"
-  },
   "files": [
     "dist"
   ],
   "keywords": [
     "rafty",
+    "harness",
     "ai",
     "agents",
-    "claude",
+    "AGENTS.md",
+    "claude-code",
+    "codex",
     "cursor",
     "copilot",
-    "gemini",
-    "mcp",
-    "AGENTS.md",
-    "CLAUDE.md",
-    "config"
+    "antigravity",
+    "devin",
+    "mcp"
   ],
   "license": "MIT",
   "scripts": {
     "build": "tsc",
     "test": "npm run build && node test/run.mjs",
-    "prepublishOnly": "npm run test",
-    "test:e2e": "npm run build && node test/e2e/run-all.mjs"
+    "prepublishOnly": "npm run test"
   },
   "engines": {
     "node": ">=18"
@@ -38,7 +35,9 @@
     "access": "public"
   },
   "devDependencies": {
+    "@types/node": "^22.10.0",
+    "smol-toml": "^1.9.1",
     "typescript": "^5.7.0",
-    "@types/node": "^22.10.0"
+    "yaml": "^2.9.1"
   }
 }

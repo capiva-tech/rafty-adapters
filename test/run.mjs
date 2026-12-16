@@ -1,109 +1,191 @@
-// Testes do adapt() + engine de aplicação (puro, sem rede).
-import assert from "node:assert";
-import {
-  adapt,
-  ALL_TARGETS,
-  plan,
-  planFile,
-  injectManagedBlock,
-  deepMerge,
-  BLOCK_START,
-  BLOCK_END,
-} from "../dist/index.js";
+// adapt() de ponta a ponta: o que cada IA recebe, lido por parsers de verdade.
+import assert from "node:assert/strict";
+import { parse } from "smol-toml";
+import { parse as yaml } from "yaml";
+import { adapt, detectTools, dropTables, gaps, TOOL_IDS } from "../dist/index.js";
 
-let passed = 0;
-const ok = (name) => { console.log("  \x1b[32m✓\x1b[0m " + name); passed++; };
+const j = JSON.stringify;
+const toml = (s) => JSON.parse(j(parse(s)));
+const brain = (cards) => ({ brain: { name: "Acme", description: "A shop" }, cards });
+const full = brain([
+  { type: "instruction", title: "Overview", content: "Respond in English." },
+  { type: "boundary", title: "Never", content: "- Never push to main" },
+  { type: "rule", title: "Commits", content: "Use Conventional Commits." },
+  { type: "skill", title: "Deploy", content: '---\nname: whatever\ndescription: "Use to deploy: staging first"\nallowed-tools: Bash(npm run deploy)\n---\n\nRun the steps.\n' },
+  { type: "prompt", title: "Review PR", content: "Review $ARGUMENTS.\n!`git diff`" },
+  { type: "agent", title: "Reviewer", content: j({ description: "Reviews code", tools: "Read, Grep", model: "sonnet", prompt: "You're careful.\nSay \"why\"." }) },
+  { type: "agent", title: "Runner", content: "---\nname: runner\ndescription: Runs things\ntools: [Bash, Read]\nmodel: gpt-5.5\n---\n\nRun it.\n" },
+  { type: "harness", title: "Runtime", content: j({ model: "opus", hooks: { Stop: [] }, permissions: { allow: ["Bash(npm run *)"], deny: ["Bash(git push:*)", "Read(./.env)", "Bash(rm * -rf)"], ask: ["Bash(terraform apply)"] } }) },
+  { type: "mcp", title: "Postgres", content: j({ command: "npx", args: ["-y", "pg-mcp"], env: { PG_URL: "${PG_URL}", MODE: "ro", OTHER: "x-${PG_URL}" } }) },
+  { type: "mcp", title: "Docs", content: j({ mcpServers: { docs: { url: "https://x.test/mcp", headers: { Authorization: "Bearer ${env:DOCS_TOKEN}", "X-Team": "core" } } } }) },
+]);
+const out = (tools, b = full) => Object.fromEntries(adapt(b, tools).map((f) => [f.path, f]));
+const paths = (tools, b) => Object.keys(out(tools, b)).sort();
+const front = (s) => {
+  const [, head, body] = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(s);
+  return { ...yaml(head), body: body.trim() };
+};
+const gapOf = (tool, kind, b = full) => gaps(b, [tool]).filter((g) => g.kind === kind).flatMap((g) => g.what);
 
-const brain = {
-  brain: { name: "Meu Brain", description: "teste" },
-  cards: [
-    { type: "instruction", title: "Persona", content: "Responda em PT-BR." },
-    { type: "rule", title: "Convenções", content: "- Sem emojis", folder: "Regras" },
-    { type: "skill", title: "Deploy", content: "Passos de deploy." },
-    { type: "prompt", title: "Revisar PR", content: "Revise o PR atual." },
-    {
-      type: "harness",
-      title: "settings",
-      content: JSON.stringify({ model: "claude-opus-4-8", permissions: { allow: ["Bash(npm run *)"] } }),
-    },
-    {
-      type: "mcp",
-      title: "postgres",
-      content: JSON.stringify({ command: "npx", args: ["-y", "pg-mcp"] }),
-    },
-  ],
+const tests = {
+  "cada IA recebe os arquivos que ela lê": () => {
+    assert.deepEqual(paths(["claude"]), [
+      ".claude/agents/reviewer.md", ".claude/agents/runner.md", ".claude/commands/review-pr.md",
+      ".claude/settings.json", ".claude/skills/deploy/SKILL.md", ".mcp.json", "CLAUDE.md",
+    ]);
+    assert.deepEqual(paths(["codex"]), [
+      ".agents/skills/deploy/SKILL.md", ".agents/skills/review-pr/SKILL.md",
+      ".codex/agents/reviewer.toml", ".codex/agents/runner.toml", ".codex/config.toml", ".codex/rules/rafty.rules", "AGENTS.md",
+    ]);
+    assert.deepEqual(paths(["cursor"]), [
+      ".agents/skills/deploy/SKILL.md", ".agents/skills/review-pr/SKILL.md",
+      ".cursor/agents/reviewer.md", ".cursor/agents/runner.md", ".cursor/mcp.json", "AGENTS.md",
+    ]);
+    assert.deepEqual(paths(["copilot"]), [
+      ".github/agents/reviewer.agent.md", ".github/agents/runner.agent.md",
+      ".github/skills/deploy/SKILL.md", ".github/skills/review-pr/SKILL.md", ".mcp.json", "AGENTS.md",
+    ]);
+    assert.deepEqual(paths(["antigravity"]), [
+      ".agents/agents/reviewer.md", ".agents/agents/runner.md", ".agents/mcp_config.json",
+      ".agents/skills/deploy/SKILL.md", ".agents/skills/review-pr/SKILL.md", "AGENTS.md",
+    ]);
+    assert.deepEqual(paths(["devin"]), [
+      ".agents/skills/deploy/SKILL.md", ".agents/skills/review-pr/SKILL.md",
+      ".devin/agents/reviewer.md", ".devin/agents/runner.md", ".devin/config.json", ".devin/mcp_config.json", "AGENTS.md",
+    ]);
+    assert.deepEqual(paths(["agents"]), [".agents/skills/deploy/SKILL.md", ".agents/skills/review-pr/SKILL.md", "AGENTS.md"]);
+  },
+  "arquivo que serve a várias IAs sai uma vez, com todas nele": () => {
+    const all = adapt(full);
+    assert.equal(new Set(all.map((f) => f.path)).size, all.length);
+    const by = Object.fromEntries(all.map((f) => [f.path, f.tools]));
+    assert.deepEqual(by["AGENTS.md"], TOOL_IDS.filter((t) => t !== "claude"));
+    assert.deepEqual(by[".mcp.json"], ["claude", "copilot"]);
+    assert.deepEqual(by[".agents/skills/deploy/SKILL.md"], ["codex", "cursor", "antigravity", "devin", "agents"]);
+    for (const f of all) assert.ok(f.cards.length > 0, f.path);
+  },
+  "skill para as outras IAs: nome igual à pasta, sem o que libera ferramenta": () => {
+    const s = out(["cursor"])[".agents/skills/deploy/SKILL.md"];
+    assert.deepEqual(front(s.content), { name: "deploy", description: "Use to deploy: staging first", body: "Run the steps." });
+    assert.equal(s.risk, "safe");
+    assert.equal(out(["claude"])[".claude/skills/deploy/SKILL.md"].risk, "privileged", "no Claude, allowed-tools pede confirmação");
+  },
+  "comando vira skill que só roda quando chamada": () => {
+    const s = front(out(["codex"])[".agents/skills/review-pr/SKILL.md"].content);
+    assert.equal(s["disable-model-invocation"], true);
+    assert.ok(!/\$ARGUMENTS|!`/.test(s.description + s.body), s.description + s.body);
+    assert.match(out(["claude"])[".claude/commands/review-pr.md"].content, /\$ARGUMENTS/);
+  },
+  "subagente: modelo só onde existe, limite de ferramenta só onde a doc confirma": () => {
+    const codex = toml(out(["codex"])[".codex/agents/reviewer.toml"].content);
+    assert.deepEqual(codex, { name: "reviewer", description: "Reviews code", developer_instructions: "You're careful.\nSay \"why\".\n" });
+    assert.equal(toml(out(["codex"])[".codex/agents/runner.toml"].content).model, "gpt-5.5");
+    assert.equal(front(out(["cursor"])[".cursor/agents/reviewer.md"].content).readonly, true);
+    assert.deepEqual(front(out(["copilot"])[".github/agents/reviewer.agent.md"].content).tools, ["read", "search"]);
+    assert.deepEqual(front(out(["devin"])[".devin/agents/reviewer.md"].content)["allowed-tools"], ["read", "grep"]);
+    assert.deepEqual(front(out(["antigravity"])[".agents/agents/runner.md"].content).tools, ["run_command", "read_file"]);
+    assert.equal(front(out(["antigravity"])[".agents/agents/reviewer.md"].content).tools, undefined);
+    assert.deepEqual(gapOf("antigravity", "agent-tools"), ["Reviewer"]);
+    assert.deepEqual(gapOf("codex", "agent-tools"), ["Reviewer", "Runner"]);
+    assert.deepEqual(gapOf("cursor", "agent-tools"), ["Runner"]);
+    assert.equal(front(out(["claude"])[".claude/agents/reviewer.md"].content).model, "sonnet");
+  },
+  "MCP: cada IA lê a variável do jeito dela, e o que não dá é avisado": () => {
+    const root = JSON.parse(out(["claude"])[".mcp.json"].content).mcpServers;
+    assert.equal(root.docs.type, "http");
+    assert.equal(root.docs.headers.Authorization, "Bearer ${DOCS_TOKEN}");
+    const cursor = JSON.parse(out(["cursor"])[".cursor/mcp.json"].content).mcpServers;
+    assert.equal(cursor.postgres.env.PG_URL, "${env:PG_URL}");
+    const codex = toml(out(["codex"])[".codex/config.toml"].content).mcp_servers;
+    assert.deepEqual(codex.postgres, { command: "npx", args: ["-y", "pg-mcp"], env_vars: ["PG_URL"], env: { MODE: "ro" } });
+    assert.deepEqual(codex.docs, { url: "https://x.test/mcp", bearer_token_env_var: "DOCS_TOKEN", http_headers: { "X-Team": "core" } });
+    assert.deepEqual(gapOf("codex", "variables"), ["postgres: OTHER"]);
+    const anti = JSON.parse(out(["antigravity"])[".agents/mcp_config.json"].content).mcpServers;
+    assert.deepEqual(anti.docs, { serverUrl: "https://x.test/mcp", headers: { "X-Team": "core" } });
+    assert.equal(gapOf("antigravity", "variables").length, 3);
+    for (const t of ["claude", "codex", "cursor", "copilot", "antigravity", "devin"]) {
+      const f = adapt(full, [t]).find((x) => /mcp|config\.toml/.test(x.path));
+      assert.equal(f.risk, "privileged", `${t}: sobe processo na máquina`);
+    }
+  },
+  "limites: bloqueados onde dá, escritos para todas": () => {
+    const rules = out(["codex"])[".codex/rules/rafty.rules"].content;
+    assert.match(rules, /pattern = \["git","push"\],\n {4}decision = "forbidden"/);
+    assert.match(rules, /pattern = \["terraform","apply"\],\n {4}decision = "prompt"/);
+    assert.deepEqual(gapOf("codex", "limits"), ["Read(./.env)", "Bash(rm * -rf)"]);
+    assert.deepEqual(JSON.parse(out(["devin"])[".devin/config.json"].content), {
+      permissions: { deny: ["Exec(git push)", "Read(.env)"], ask: ["Exec(terraform apply)"] },
+    });
+    assert.equal(gapOf("cursor", "limits").length, 4);
+    for (const t of TOOL_IDS.filter((x) => x !== "claude")) {
+      const md = out([t])["AGENTS.md"].content;
+      assert.match(md, /## Never do this\n\n- Run `git push`\n- Read `.env`/);
+      assert.ok(!md.includes("npm run *"), "allow não atravessa");
+    }
+    assert.deepEqual(gapOf("cursor", "runtime"), ["model", "hooks"]);
+    assert.deepEqual(gaps(full, ["claude"]), []);
+  },
+  "peças com o mesmo título não se apagam": () => {
+    const twin = brain([
+      { type: "skill", title: "Release", content: "One." },
+      { type: "skill", title: "release!", content: "Two." },
+      { type: "prompt", title: "Release", content: "Three." },
+    ]);
+    const files = adapt(twin, ["codex"]);
+    assert.deepEqual(files.map((f) => f.path), [1, 2, 3].map((n) => `.agents/skills/release${n > 1 ? `-${n}` : ""}/SKILL.md`));
+    for (const f of files) assert.equal(`.agents/skills/${front(f.content).name}/SKILL.md`, f.path);
+  },
+  "quem só lê AGENTS.md recebe o índice das skills": () => {
+    assert.match(out(["agents"])["AGENTS.md"].content, /- `\.agents\/skills\/deploy\/SKILL\.md`: Use to deploy/);
+    assert.deepEqual(gapOf("agents", "mcp"), ["postgres", "docs"]);
+    assert.deepEqual(gapOf("agents", "agents"), ["Reviewer", "Runner"]);
+  },
+  "harness vazio ou JSON quebrado não gera arquivo": () => {
+    assert.deepEqual(adapt(brain([])), []);
+    assert.deepEqual(adapt(brain([{ type: "mcp", title: "x", content: "{" }, { type: "harness", title: "y", content: "nope" }])), []);
+  },
+  "instrução grande demais para o Codex é avisada": () => {
+    const big = brain([{ type: "knowledge", title: "Docs", content: "é".repeat(17000) }]);
+    assert.deepEqual(gapOf("codex", "size", big), ["AGENTS.md"]);
+    assert.deepEqual(gapOf("cursor", "size", big), []);
+  },
+  "textos hostis não quebram o TOML nem o YAML": () => {
+    const nasty = "a ''' b \"\"\" \\ \u0007 # x: [y]";
+    const b = brain([
+      { type: "agent", title: "N", content: j({ description: nasty, prompt: nasty }) },
+      { type: "skill", title: "N", content: `---\ndescription: ${j(nasty)}\n---\nBody` },
+      { type: "skill", title: "Yes", content: "---\ndescription: true\n---\nBody" },
+    ]);
+    const agent = toml(out(["codex"], b)[".codex/agents/n.toml"].content);
+    assert.equal(agent.description, nasty);
+    assert.equal(agent.developer_instructions, nasty);
+    assert.equal(front(out(["codex"], b)[".agents/skills/n/SKILL.md"].content).description, nasty);
+    assert.equal(front(out(["codex"], b)[".agents/skills/yes/SKILL.md"].content).description, "true");
+  },
+  "dropTables tira só o servidor que o usuário já declarou": () => {
+    const gen = out(["codex"])[".codex/config.toml"].content;
+    const { content, dropped } = dropTables(gen, 'model = "x"\n[ mcp_servers . "postgres" ]\ncommand = "mine"\n');
+    assert.deepEqual(dropped, ["mcp_servers.postgres"]);
+    assert.deepEqual(Object.keys(toml(content).mcp_servers), ["docs"]);
+    assert.equal(dropTables(gen, "[mcp_servers.docs.tools.x]\n").dropped[0], "mcp_servers.docs");
+    assert.equal(dropTables(gen, "").content, gen);
+  },
+  "detecta as IAs pelo repositório e pela máquina": () => {
+    const has = (...l) => (p) => l.includes(p);
+    assert.deepEqual(detectTools(has(".cursor", "AGENTS.md"), has(".claude", ".codex")), ["claude", "codex", "cursor"]);
+    assert.deepEqual(detectTools(has("AGENTS.md"), has()), ["agents"]);
+    assert.deepEqual(detectTools(has(), has()), []);
+  },
 };
 
-// 1. adapt(all) gera os alvos esperados
-const files = adapt(brain);
-const byPath = Object.fromEntries(files.map((f) => [f.path, f]));
-assert.equal(ALL_TARGETS.length, 10, "10 alvos suportados");
-assert.ok(byPath["CLAUDE.md"], "gera CLAUDE.md");
-assert.ok(byPath["AGENTS.md"], "gera AGENTS.md");
-assert.ok(byPath["GEMINI.md"], "gera GEMINI.md");
-assert.ok(byPath[".github/copilot-instructions.md"], "gera copilot");
-assert.ok(byPath[".cursor/rules/convencoes.mdc"], "gera regra do cursor");
-assert.ok(byPath[".claude/skills/deploy/SKILL.md"], "gera skill");
-assert.ok(byPath[".claude/commands/revisar-pr.md"], "gera command");
-assert.ok(byPath[".mcp.json"], "gera .mcp.json");
-assert.ok(byPath[".claude/settings.json"], "gera settings.json");
-ok("adapt() gera todos os alvos");
-
-// AGENTS.md tem instrução mas NÃO vaza MCP (config de máquina)
-assert.ok(byPath["AGENTS.md"].content.includes("Persona"));
-assert.ok(!byPath["AGENTS.md"].content.includes("pg-mcp"), "AGENTS.md não vaza MCP");
-ok("markdown genérico traz texto e não vaza config de máquina");
-
-// 2. risco: settings.json e MCP stdio são privilegiados; markdown é safe
-assert.equal(byPath[".claude/settings.json"].risk, "privileged");
-assert.equal(byPath[".mcp.json"].risk, "privileged", "MCP com command = privilegiado");
-assert.equal(byPath["CLAUDE.md"].risk, "safe");
-ok("risco privilegiado marcado corretamente");
-
-// 3. managed-block: cria do zero e preserva conteúdo do usuário
-const fresh = injectManagedBlock(null, "corpo gerado");
-assert.ok(fresh.includes(BLOCK_START) && fresh.includes(BLOCK_END));
-const userDoc = "# Meu arquivo\n\nAnotações minhas que devem sobreviver.\n";
-const merged = injectManagedBlock(userDoc, "corpo gerado");
-assert.ok(merged.includes("Anotações minhas que devem sobreviver."), "preserva texto do usuário");
-assert.ok(merged.includes("corpo gerado"));
-const reMerged = injectManagedBlock(merged, "corpo NOVO");
-assert.ok(reMerged.includes("corpo NOVO"));
-assert.ok(!reMerged.includes("corpo gerado"), "bloco antigo substituído");
-assert.equal(reMerged.split(BLOCK_START).length - 1, 1, "um único bloco (sem duplicar)");
-assert.ok(reMerged.includes("Anotações minhas"), "usuário preservado após re-aplicar");
-ok("managed-block cria, preserva e atualiza sem duplicar");
-
-// 4. merge-json: deep-merge preserva chaves do usuário e dedup de arrays
-const disk = JSON.stringify({ permissions: { allow: ["Bash(ls)"] }, minhaChave: 1 }, null, 2);
-const planned = planFile(byPath[".claude/settings.json"], disk);
-const result = JSON.parse(planned.content);
-assert.equal(result.minhaChave, 1, "chave do usuário preservada");
-assert.deepEqual(
-  result.permissions.allow.slice().sort(),
-  ["Bash(ls)", "Bash(npm run *)"].sort(),
-  "arrays concatenados+dedup"
-);
-assert.equal(result.model, "claude-opus-4-8", "chave do Rafty aplicada");
-ok("merge-json faz deep-merge preservando o disco");
-
-// 5. deepMerge dedup direto
-const dm = deepMerge({ a: [1, 2] }, { a: [2, 3], b: "x" });
-assert.deepEqual(dm.a.slice().sort(), [1, 2, 3]);
-assert.equal(dm.b, "x");
-ok("deepMerge concatena+deduplica arrays");
-
-// 6. plan(): action correta (create/update/unchanged)
-const p = plan(files, (path) => (path === "CLAUDE.md" ? null : "x"));
-const claudePlan = p.find((f) => f.path === "CLAUDE.md");
-assert.equal(claudePlan.action, "create", "arquivo inexistente = create");
-const p2 = planFile(byPath["CLAUDE.md"], claudePlan.content);
-assert.equal(p2.action, "unchanged", "reaplicar conteúdo idêntico = unchanged");
-ok("plan() calcula create/update/unchanged");
-
-// 7. targets seletivos
-const only = adapt(brain, ["agents"]);
-assert.ok(only.length === 1 && only[0].path === "AGENTS.md", "adapt(brain, ['agents']) só AGENTS.md");
-ok("targets seletivos");
-
-console.log(`\n\x1b[32m✓ ADAPTERS + APPLY OK — ${passed} grupos de asserção\x1b[0m`);
+let failed = 0;
+for (const [name, fn] of Object.entries(tests)) {
+  try {
+    fn();
+    console.log(`✓ ${name}`);
+  } catch (e) {
+    failed++;
+    console.log(`✗ ${name}\n  ${e.message}`);
+  }
+}
+process.exitCode = failed ? 1 : 0;

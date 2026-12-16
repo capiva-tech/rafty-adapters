@@ -35,11 +35,14 @@ export interface BrainExport {
   signature?: string;
 }
 
+/** As IAs que o Rafty atende. `agents` é qualquer outra que leia AGENTS.md. */
+export type ToolId = "claude" | "codex" | "cursor" | "copilot" | "antigravity" | "devin" | "agents";
+
 /**
  * Nível de risco de aplicar o arquivo em disco.
- * - "safe": só instrui a IA (markdown, skills, comandos, subagents). Aplicável direto.
+ * - "safe": só instrui a IA ou restringe o que ela pode fazer. Aplicável direto.
  * - "privileged": pode EXECUTAR algo na máquina (hooks de shell, env com segredos,
- *   servidores MCP com `command`). Exige confirmação humana explícita no applier.
+ *   servidores MCP com `command`) ou liberar permissões. Exige confirmação humana.
  */
 export type Risk = "safe" | "privileged";
 
@@ -47,30 +50,22 @@ export type Risk = "safe" | "privileged";
  * Estratégia de escrita:
  * - "managed-block": mescla dentro de marcadores, preservando o resto do arquivo
  *   (arquivos compartilhados com o usuário: CLAUDE.md, AGENTS.md…).
+ * - "managed-toml": o mesmo, com marcador de comentário TOML. Quem escreve precisa
+ *   tirar com `dropTables` o que o usuário já declarou: tabela repetida invalida
+ *   o arquivo inteiro.
  * - "whole-file": o Rafty é dono do arquivo inteiro (arquivos gerados).
  * - "merge-json": deep-merge das chaves de topo (settings.json).
  */
-export type WriteStrategy = "managed-block" | "whole-file" | "merge-json";
+export type WriteStrategy = "managed-block" | "managed-toml" | "whole-file" | "merge-json";
 
 export interface OutputFile {
-  /** Alvo que gerou o arquivo (agents, claude, cursor…). */
-  target: TargetId;
-  /** Caminho relativo sugerido (ex: "AGENTS.md", ".claude/settings.json"). */
+  /** Caminho relativo à raiz do repositório. */
   path: string;
   content: string;
-  /** Risco de aplicar. Default tratado como "safe" se ausente. */
-  risk?: Risk;
-  strategy?: WriteStrategy;
+  risk: Risk;
+  strategy: WriteStrategy;
+  /** As IAs escolhidas que leem este arquivo. Um arquivo pode servir a várias. */
+  tools: ToolId[];
+  /** Índices em `cards` das peças que o formam. */
+  cards: number[];
 }
-
-export type TargetId =
-  | "agents"
-  | "claude"
-  | "gemini"
-  | "copilot"
-  | "cursor"
-  | "mcp"
-  | "claude-settings"
-  | "claude-skills"
-  | "claude-commands"
-  | "claude-agents";
