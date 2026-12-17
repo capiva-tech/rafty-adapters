@@ -55,6 +55,7 @@ libera permissão. Quem grava tem que pedir confirmação.
 | `managed-toml` | Idem, com marcador `#`. Antes, `dropTables()` tira o que o usuário já declarou |
 | `merge-json` | Fundido ao JSON que existe |
 | `whole-file` | O arquivo é do Rafty |
+| `exact-file` | Arquivo da pessoa (peça `file`): mesmo caminho e mesmo texto, sem tradução |
 
 ## Testes
 

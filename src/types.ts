@@ -13,6 +13,8 @@ export interface BrainCard {
     | "agent"
     | "mcp"
     | "integration"
+    /** Um arquivo do repositório, sem tradução: o título é o caminho, o conteúdo é o texto exato. */
+    | "file"
     | string;
   title: string;
   content: string;
@@ -54,9 +56,11 @@ export type Risk = "safe" | "privileged";
  *   tirar com `dropTables` o que o usuário já declarou: tabela repetida invalida
  *   o arquivo inteiro.
  * - "whole-file": o Rafty é dono do arquivo inteiro (arquivos gerados).
+ * - "exact-file": arquivo da pessoa (peça `file`), gravado byte a byte. O que já
+ *   existe diferente no disco só sai com um sim.
  * - "merge-json": deep-merge das chaves de topo (settings.json).
  */
-export type WriteStrategy = "managed-block" | "managed-toml" | "whole-file" | "merge-json";
+export type WriteStrategy = "managed-block" | "managed-toml" | "whole-file" | "exact-file" | "merge-json";
 
 export interface OutputFile {
   /** Caminho relativo à raiz do repositório. */

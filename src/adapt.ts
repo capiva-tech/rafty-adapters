@@ -15,8 +15,9 @@ import {
   readSkill,
   uniqueNames,
 } from "./pieces.js";
+import { isFilePath, withGenerated } from "./files.js";
 import { TOOL_IDS, toolOf } from "./tools.js";
-import { frontmatter, Json, splitFrontmatter, tomlKey, tomlString, yamlScalar } from "./utils.js";
+import { frontmatter, Json, slugify, splitFrontmatter, tomlKey, tomlString, yamlScalar } from "./utils.js";
 
 /** O que uma IA não consegue cumprir deste harness. Nada some calado. */
 export interface Gap {
@@ -212,8 +213,30 @@ function compile(brain: BrainExport, chosen: ToolId[]): { files: OutputFile[]; g
         break;
     }
   }
+
+  const skillNames = new Set(skills.filter((p) => p.card.type === "skill").map((p) => names.get(p.index)!));
+  const picked = TOOL_IDS.filter((t) => chosen.includes(t));
+  cards.forEach((card, index) => {
+    if (card.type !== "file" || !isFilePath(card.title)) return;
+    // Arquivo de apoio de uma skill acompanha o SKILL.md na pasta que cada IA lê.
+    const [, folder, rest] = SKILL_FILE.exec(card.title) ?? [];
+    const name = folder && slugify(folder);
+    for (const tool of picked) {
+      const path = name && skillNames.has(name) ? `${toolOf(tool).skills}/${name}/${rest}` : card.title;
+      const there = files.get(path);
+      if (there?.cards.includes(index)) {
+        if (!there.tools.includes(tool)) there.tools.push(tool);
+      } else if (!there) files.set(path, { path, content: card.content, strategy: "exact-file", risk: "privileged", tools: [tool], cards: [index] });
+      // Duas peças com o mesmo caminho: vale a primeira.
+      else if (!there.cards.some((i) => cards[i].type === "file")) {
+        files.set(path, { ...there, ...withGenerated(card.content, there), risk: "privileged", tools: [...new Set([...there.tools, tool])], cards: [index, ...there.cards] });
+      }
+    }
+  });
   return { files: [...files.values()], gaps: missing };
 }
+
+const SKILL_FILE = /^\.(?:claude|agents|github|cursor|devin|windsurf)\/skills\/([^/]+)\/(.+)$/;
 
 const json = (v: unknown) => JSON.stringify(v, null, 2) + "\n";
 

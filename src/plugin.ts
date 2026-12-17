@@ -10,7 +10,10 @@ export type PluginFile = Pick<OutputFile, "path" | "content" | "risk" | "cards">
  * quando não sobra nada que ele leve.
  */
 export function claudePlugin(brain: BrainExport): PluginFile[] {
-  const files = adapt(brain, ["claude"]).flatMap(({ path, content, risk, cards }) => {
+  // Arquivo do repositório não vai: o plugin só tem lugar para o que o Claude Code carrega.
+  // Fica no lugar, sem tipo: `cards` dos arquivos aponta para a posição de cada peça.
+  const cards = brain.cards.map((c) => (c.type === "file" ? { ...c, type: "none" } : c));
+  const files = adapt({ ...brain, cards }, ["claude"]).flatMap(({ path, content, risk, cards }) => {
     if (path === ".mcp.json") return [{ path, content, risk, cards }];
     if (path === ".claude/settings.json") {
       const hooks = validHooks(tryObject(content)?.hooks);
