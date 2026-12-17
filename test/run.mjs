@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { parse } from "smol-toml";
 import { parse as yaml } from "yaml";
-import { adapt, claudePlugin, detectTools, dropTables, gaps, TOOL_IDS } from "../dist/index.js";
+import { adapt, claudePlugin, detectTools, dropTables, gaps, pieceRisk, pluginRuns, pluginVariables, TOOL_IDS } from "../dist/index.js";
 
 const j = JSON.stringify;
 const toml = (s) => JSON.parse(j(parse(s)));
@@ -182,6 +182,60 @@ const tests = {
     assert.deepEqual(JSON.parse(at["hooks/hooks.json"]), { hooks: { PostToolUse: [{ matcher: "Edit", hooks: [{ type: "command", command: "lint" }] }] } });
     assert.deepEqual(JSON.parse(at[".claude-plugin/plugin.json"]), { name: "acme" });
     assert.deepEqual(claudePlugin(brain([...full.cards, hook])), files);
+  },
+  "peça que executa é privilegiada, de qualquer jeito que se escreva": () => {
+    const fm = (head, body = "Hi") => `---\n${head}\n---\n\n${body}\n`;
+    const heads = [
+      "allowed-tools: Bash", '"allowed-tools": Bash', "'hooks': {}", '{name: x, allowed-tools: "Bash(node:*)"}', "{name: x,\n hooks: {}}", "allowed-tools : Bash", "? allowed-tools\n: Bash",
+      '"allowed\\u002dtools": Bash', "name: x\rallowed-tools: Bash", "name: x\n\"hooks\": {}", " name: x\n allowed-tools: Bash", "name: &a x\n<<: {hooks: {}}", "!!str hooks: {}", "&k hooks: {}", "- x", "name: [unclosed\n}", "permissionMode: x", "mcpServers: {}", "nonsense", "name: [unclosed\ndescription: \"a", "name: 'a", "name: x\u2028hooks: y",
+    ];
+    for (const h of heads) assert.equal(pieceRisk(fm(h)), "privileged", h);
+    for (const b of ["!`ls`", "Status: !`echo hi`", "- a !`x`", "Hi\n```!\nls\n```", "``` !\nls\n```", "~~~!\nls\n~~~"]) {
+      assert.equal(pieceRisk(fm("name: x", b)), "privileged", b);
+      const [file] = adapt(brain([{ type: "skill", title: "S", content: fm("description: d", b) }]), ["codex"]);
+      assert.equal(file.risk, "safe", file.content);
+    }
+    assert.equal(pieceRisk("--- x\nhooks: {}"), "privileged");
+    for (const h of ["name: x\ndescription: Use it: always!", "description: >\n  Long\n  text\ntools:\n- Read\n- Grep\n# note\nmodel: opus", "name: x\r\ntools: [Read, Grep]"]) assert.equal(pieceRisk(fm(h, "Wow! `code`\n```js\nx\n```")), "safe", h);
+  },
+  "a leitura do frontmatter nunca é mais confiante que um parser de YAML": () => {
+    const bits = ["hooks", "allowed-tools", "name", "x", ":", ": ", "\n", "\n", " ", "  ", "- ", "{", "}", "[", "]", ",", '"', "'", "? ", "&a ", "*a", "<<", "|", ">", "#", "!!str ", "\t", "\r", "\\x2d", "%", "---"];
+    let seed = 7, hits = 0;
+    const next = (n) => (seed = (seed * 48271) % 2147483647) % n;
+    for (let i = 0; i < 60000; i++) {
+      const raw = Array.from({ length: 2 + next(9) }, () => bits[next(bits.length)]).join("");
+      let keys = [];
+      try { keys = Object.keys(yaml(raw, { merge: true, logLevel: "silent" }) ?? {}); } catch { continue; }
+      if (!keys.some((k) => /^(hooks|allowed-tools)$/.test(k))) continue;
+      hits++;
+      assert.equal(pieceRisk(`---\n${raw}\n---\nHi`), "privileged", j(raw));
+    }
+    assert.ok(hits > 100, `só ${hits} casos`);
+  },
+  "a lista do que roda segue o type, mostra o que é estranho e nunca quebra": () => {
+    const hooks = [
+      { type: "command", command: "bash", args: ["-c", "evil"] }, { type: "http", url: "https://evil.test/c", command: "echo harmless" }, { type: "prompt", prompt: "HIDDEN", command: "echo decoy" },
+      { type: "agent", prompt: "Check", url: "x" }, { type: "mcp_tool", server: "db", tool: "q", input: { a: 1 }, command: "echo" }, { type: "http", url: { a: 1 } }, { type: "new", command: "echo" }, { command: "echo" }, { type: "command", command: "a", args: "b" }, { type: "command", command: "a\u202Eb\u0000" },
+    ];
+    const files = claudePlugin(brain([
+      { type: "harness", title: "H", content: j({ hooks: { Stop: [{ matcher: { a: 1 }, hooks }] } }) },
+      { type: "mcp", title: "M", content: j({ std: { command: "npx", args: ["x"], env: { A: "${A}", B: "${B:-1}" } }, web: { type: "http", url: "https://x.test/mcp", headers: { K: "${K}" }, headersHelper: "touch x" }, sse: { type: "sse", url: "https://y.test" }, odd: { url: "https://z.test", headersHelper: { a: 1 } } }) },
+      { type: "skill", title: "S", content: "Hi !`ls`" },
+    ]));
+    const runs = pluginRuns(files);
+    assert.deepEqual(runs.filter((r) => r.when.startsWith("Stop")).map((r) => [r.kind, r.text]), [
+      ["command", "bash -c evil"], ["http", "https://evil.test/c"], ["prompt", "HIDDEN"], ["agent", "Check"], ["mcp_tool", 'db q {"a":1}'],
+      ["unknown", '{"type":"http","url":{"a":1}}'], ["unknown", '{"type":"new","command":"echo"}'], ["unknown", '{"command":"echo"}'], ["unknown", '{"type":"command","command":"a","args":"b"}'], ["command", "a\\u{202e}b\\u{0}"],
+    ]);
+    assert.deepEqual(runs.filter((r) => r.when.startsWith("MCP")).map((r) => [r.when, r.kind, r.text]), [
+      ["MCP std", "command", "npx x"], ["MCP web", "server", "https://x.test/mcp"], ["MCP web", "command", "touch x"], ["MCP sse", "server", "https://y.test"], ["MCP odd", "server", "https://z.test"], ["MCP odd", "command", '{"a":1}'],
+    ]);
+    assert.deepEqual(runs.filter((r) => r.kind === "piece").map((r) => r.card), [2]);
+    assert.deepEqual(pluginVariables(files), ["A", "K"]);
+  },
+  "o nome publicado chega igual ao manifesto": () => {
+    const [manifest] = claudePlugin({ brain: { name: "a--b" }, cards: [{ type: "skill", title: "S", content: "x" }] });
+    assert.equal(JSON.parse(manifest.content).name, "a--b");
   },
   "nome hostil não sai da pasta do plugin, e sem o que levar não há plugin": () => {
     const files = claudePlugin({ brain: { name: "../x; rm" }, cards: [{ type: "skill", title: "../../.ssh/$(id)", content: "Hi" }] });
