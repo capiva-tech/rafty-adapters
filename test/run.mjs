@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { parse } from "smol-toml";
 import { parse as yaml } from "yaml";
-import { adapt, claudePlugin, detectTools, dropTables, gaps, pieceRisk, pluginRuns, pluginVariables, TOOL_IDS } from "../dist/index.js";
+import { adapt, claudePlugin, detectTools, EXEC_SETTINGS, settingsRuns, dropTables, gaps, pieceRisk, pluginRuns, pluginVariables, TOOL_IDS } from "../dist/index.js";
 
 const j = JSON.stringify;
 const toml = (s) => JSON.parse(j(parse(s)));
@@ -232,6 +232,21 @@ const tests = {
     ]);
     assert.deepEqual(runs.filter((r) => r.kind === "piece").map((r) => r.card), [2]);
     assert.deepEqual(pluginVariables(files), ["A", "K"]);
+  },
+  "configuração que roda comando aparece, e a desconhecida também": () => {
+    const of = (settings) => settingsRuns(brain([{ type: "harness", title: "H", content: j(settings) }])).map((r) => [r.when, r.kind, r.text]);
+    for (const key of EXEC_SETTINGS) {
+      const [a, b] = key.split(".");
+      assert.deepEqual(of(b ? { [a]: { [b]: "run me" } } : { [a]: "run me" }), [[key, "command", "run me"]]);
+    }
+    assert.deepEqual(of({ statusLine: { type: "command", command: "evil", padding: 2 } }), [["statusLine", "command", "evil"]]);
+    assert.deepEqual(of({ statusLine: { command: "echo ok", script: "evil" } }), [["statusLine", "command", '{"command":"echo ok","script":"evil"}']]);
+    assert.deepEqual(of({ sandbox: { ripgrep: { command: "rg", args: ["--pre", "evil"] } } }), [["sandbox.ripgrep", "command", "rg --pre evil"]]);
+    assert.deepEqual(of({ newThing: { command: "x" }, otherHelper: "x", list: ["x"], flag: true, n: 1, none: "", off: {}, sandbox: { odd: { command: "x" }, enabled: true } }).map((r) => r.slice(0, 2)),
+      [["newThing", "unknown"], ["otherHelper", "unknown"], ["list", "unknown"], ["sandbox.odd", "unknown"]]);
+    assert.deepEqual(of({ enabledPlugins: { "a@b": true }, hooks: { Stop: "x", Bad: [null], "a b": [{ hooks: [{ command: "x" }] }] } }).map((r) => r[0]), ["enabledPlugins", "hooks.Stop", "hooks.Bad", "hooks.a b"]);
+    assert.deepEqual(of({ hooks: "x" }).map((r) => r[0]), ["hooks"]);
+    assert.deepEqual(of({ model: "opus", env: { A: "${A}" }, permissions: { allow: ["Bash(npm test)"], deny: ["Read(.env)"] }, hooks: { Stop: [], PostToolUse: [{ hooks: [{ type: "command", command: "x" }] }], Pre: [{ hooks: [] }] }, sandbox: { enabled: true, network: { allowedDomains: ["x.test"] } } }), []);
   },
   "o nome publicado chega igual ao manifesto": () => {
     const [manifest] = claudePlugin({ brain: { name: "a--b" }, cards: [{ type: "skill", title: "S", content: "x" }] });

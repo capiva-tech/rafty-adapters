@@ -27,7 +27,7 @@ export function claudePlugin(brain: BrainExport): PluginFile[] {
 }
 
 /** Só o formato conhecido passa: o que vai no plugin é exatamente o que a página consegue mostrar. */
-function validHooks(hooks: unknown): Record<string, Json[]> {
+export function validHooks(hooks: unknown): Record<string, Json[]> {
   if (!isObject(hooks)) return {};
   return Object.fromEntries(
     Object.entries(hooks).flatMap(([event, list]) => {
@@ -40,9 +40,9 @@ function validHooks(hooks: unknown): Record<string, Json[]> {
   );
 }
 
-/** Algo que o plugin faz sem ninguém pedir. */
+/** Algo que o plugin, ou o `connect`, faz sem ninguém pedir. */
 export interface PluginRun {
-  /** Quando, ou quem: evento do hook, nome do servidor. Vazio em `piece`. */
+  /** Quando, ou quem: evento do hook, nome do servidor, chave do settings.json. Vazio em `piece`. */
   when: string;
   kind: "command" | "http" | "mcp_tool" | "prompt" | "agent" | "server" | "piece" | "unknown";
   /** O comando, o endereço ou o texto. Em `unknown`, o JSON como foi escrito. */
@@ -103,7 +103,7 @@ function readHook(h: Json): Pick<PluginRun, "kind" | "text"> {
   return { kind: "unknown", text: visible(JSON.stringify(h)) };
 }
 
-const text = (v: unknown) => (v === undefined ? "" : visible(typeof v === "string" ? v : JSON.stringify(v)));
-const line = (x: Json) => [x.command, ...(Array.isArray(x.args) ? x.args : [])].map(text).join(" ");
+export const text = (v: unknown) => (v === undefined ? "" : visible(typeof v === "string" ? v : JSON.stringify(v)));
+export const line = (x: Json) => [x.command, ...(Array.isArray(x.args) ? x.args : [])].map(text).join(" ");
 /** Caractere invisível ou que inverte o texto esconderia parte do comando. */
-const visible = (s: string) => s.replace(/[^\P{C}\n\t]/gu, (c) => `\\u{${c.codePointAt(0)!.toString(16)}}`);
+export const visible = (s: string) => s.replace(/[^\P{C}\n\t]/gu, (c) => `\\u{${c.codePointAt(0)!.toString(16)}}`);

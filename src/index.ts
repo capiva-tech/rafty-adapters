@@ -2,5 +2,6 @@
 export * from "./types.js";
 export { adapt, dropTables, gaps, pieceRisk, portableSkill, type Gap } from "./adapt.js";
 export { claudePlugin, pluginRuns, pluginVariables, type PluginFile, type PluginRun } from "./plugin.js";
+export { EXEC_SETTINGS, settingsRuns } from "./settings.js";
 export { detectTools, TOOL_IDS, TOOLS, toolOf, type Tool } from "./tools.js";
 export { slugify } from "./utils.js";
