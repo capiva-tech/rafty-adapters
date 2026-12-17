@@ -35,6 +35,12 @@ Conferido na documentação de cada uma em 2026-12-16.
   isso com a pessoa.
 - Formato sem documentação não é adivinhado: fica de fora e vira `gap`.
 
+## Plugin do Claude Code
+
+`claudePlugin(brain)` devolve os arquivos de um plugin (skills, comandos, subagentes,
+hooks e MCP), ou `[]` se o harness não tem nada disso. Instruções, regras, permissões
+e modelo não cabem num plugin.
+
 ## Risco e escrita
 
 `risk: "privileged"` marca o que sobe processo (MCP com `command`), roda shell ou

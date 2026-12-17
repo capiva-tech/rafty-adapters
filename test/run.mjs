@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { parse } from "smol-toml";
 import { parse as yaml } from "yaml";
-import { adapt, detectTools, dropTables, gaps, TOOL_IDS } from "../dist/index.js";
+import { adapt, claudePlugin, detectTools, dropTables, gaps, TOOL_IDS } from "../dist/index.js";
 
 const j = JSON.stringify;
 const toml = (s) => JSON.parse(j(parse(s)));
@@ -173,6 +173,21 @@ const tests = {
     assert.deepEqual(Object.keys(toml(content).mcp_servers), ["docs"]);
     assert.equal(dropTables(gen, "[mcp_servers.docs.tools.x]\n").dropped[0], "mcp_servers.docs");
     assert.equal(dropTables(gen, "").content, gen);
+  },
+  "plugin leva skills, comandos, subagentes, hooks e MCP, e mais nada": () => {
+    const hook = { type: "harness", title: "H", content: j({ env: { A: "1" }, statusLine: { command: "x" }, hooks: { PostToolUse: [{ matcher: "Edit", hooks: [{ type: "command", command: "lint" }] }], Stop: "x", "../a": [{ hooks: [{}] }], Bad: [null, { hooks: "x" }] } }) };
+    const files = claudePlugin(brain([...full.cards, hook]));
+    const at = Object.fromEntries(files.map((f) => [f.path, f.content]));
+    assert.deepEqual(Object.keys(at).sort(), [".claude-plugin/plugin.json", ".mcp.json", "agents/reviewer.md", "agents/runner.md", "commands/review-pr.md", "hooks/hooks.json", "skills/deploy/SKILL.md"]);
+    assert.deepEqual(JSON.parse(at["hooks/hooks.json"]), { hooks: { PostToolUse: [{ matcher: "Edit", hooks: [{ type: "command", command: "lint" }] }] } });
+    assert.deepEqual(JSON.parse(at[".claude-plugin/plugin.json"]), { name: "acme" });
+    assert.deepEqual(claudePlugin(brain([...full.cards, hook])), files);
+  },
+  "nome hostil não sai da pasta do plugin, e sem o que levar não há plugin": () => {
+    const files = claudePlugin({ brain: { name: "../x; rm" }, cards: [{ type: "skill", title: "../../.ssh/$(id)", content: "Hi" }] });
+    assert.deepEqual(files.map((f) => f.path), [".claude-plugin/plugin.json", "skills/sshid/SKILL.md"]);
+    assert.equal(JSON.parse(files[0].content).name, "x-rm");
+    assert.deepEqual(claudePlugin(brain([{ type: "rule", title: "R", content: "x" }, { type: "harness", title: "P", content: j({ model: "opus", hooks: { Stop: [] } }) }])), []);
   },
   "detecta as IAs pelo repositório e pela máquina": () => {
     const has = (...l) => (p) => l.includes(p);
