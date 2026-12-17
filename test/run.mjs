@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { parse } from "smol-toml";
 import { parse as yaml } from "yaml";
-import { adapt, claudePlugin, detectTools, EXEC_SETTINGS, settingsRuns, dropTables, gaps, pieceRisk, pluginRuns, pluginVariables, TOOL_IDS } from "../dist/index.js";
+import { adapt, claudePlugin, detectTools, EXEC_SETTINGS, settingsRuns, dropTables, gaps, isFilePath, pieceRisk, pluginRuns, pluginVariables, TOOL_IDS } from "../dist/index.js";
 
 const j = JSON.stringify;
 const toml = (s) => JSON.parse(j(parse(s)));
@@ -270,6 +270,42 @@ const tests = {
     assert.deepEqual(files.map((f) => f.path), [".claude-plugin/plugin.json", "skills/sshid/SKILL.md"]);
     assert.equal(JSON.parse(files[0].content).name, "x-rm");
     assert.deepEqual(claudePlugin(brain([{ type: "rule", title: "R", content: "x" }, { type: "harness", title: "P", content: j({ model: "opus", hooks: { Stop: [] } }) }])), []);
+  },
+  "arquivo do repositório sai no mesmo caminho, byte a byte, para cada IA": () => {
+    const content = "\r\n# As it is  \n\n\tkeep\u00a0me";
+    const b = brain([{ type: "file", title: "templates/[id]/Page.tsx", content }, { type: "file", title: "templates/[id]/Page.tsx", content: "second" }]);
+    for (const tool of TOOL_IDS) {
+      const f = out([tool], b)["templates/[id]/Page.tsx"];
+      assert.deepEqual([f.content, f.strategy, f.risk, f.cards, f.tools], [content, "exact-file", "privileged", [0], [tool]]);
+      assert.deepEqual(paths([tool], b), ["templates/[id]/Page.tsx"]);
+    }
+    assert.deepEqual(adapt(b)[0].tools, TOOL_IDS);
+    assert.deepEqual(claudePlugin(brain([{ type: "file", title: ".claude/skills/x/SKILL.md", content: "x" }])), []);
+    assert.deepEqual(claudePlugin(brain([{ type: "file", title: "a", content: "x" }, { type: "skill", title: "S", content: "x" }]))[1].cards, [1]);
+  },
+  "caminho que sai da pasta, ou que o git roda, não é escrito": () => {
+    const bad = ["../x", "a/../../x", "/etc/x", "a//b", "./x", "a/.", "C:/x", "a\\b", ".git/hooks/pre-commit", "sub/.GIT/config", "GIT~1/config", ".rafty/lock.json", ".g\u200cit/config", "a\nb", ".git /x", ".git./x", "x/", "", ".claude/settings.local.json", "a".repeat(241)];
+    for (const path of bad) assert.equal(isFilePath(path), false, JSON.stringify(path));
+    assert.deepEqual(adapt(brain(bad.map((title) => ({ type: "file", title, content: "x" })))), []);
+    for (const path of [".gitignore", ".github/workflows/ci.yml", "a b/ç.md", ".env.example", "app/(x)/[id]/p.tsx", ".claude/settings.json"]) assert.equal(isFilePath(path), true, path);
+  },
+  "no mesmo arquivo, o texto da pessoa fica e o do Rafty vem marcado depois": () => {
+    const own = "# Mine\n\nKeep.\n";
+    const b = brain([{ type: "file", title: "CLAUDE.md", content: own }, { type: "rule", title: "R", content: "Use pnpm." },
+      { type: "file", title: ".mcp.json", content: j({ mcpServers: { mine: { command: "a" }, db: { command: "mine" } } }) }, { type: "mcp", title: "db", content: j({ command: "b" }) }, { type: "mcp", title: "new", content: j({ command: "c" }) },
+      { type: "file", title: ".claude/skills/s/SKILL.md", content: "exact" }, { type: "skill", title: "s", content: "other" }]);
+    const files = out(["claude"], b);
+    assert.ok(files["CLAUDE.md"].content.startsWith(own + "\n<!-- rafty:managed:start -->\n") && files["CLAUDE.md"].content.includes("Use pnpm."));
+    assert.equal(files["CLAUDE.md"].strategy, "exact-file");
+    const { mcpServers } = JSON.parse(files[".mcp.json"].content);
+    assert.deepEqual([Object.keys(mcpServers), mcpServers.db.command, files[".mcp.json"].strategy], [["mine", "db", "new"], "mine", "merge-json"]);
+    assert.equal(files[".claude/skills/s/SKILL.md"].content, "exact");
+  },
+  "o arquivo de apoio acompanha a skill na pasta que cada IA lê": () => {
+    const b = brain([{ type: "skill", title: "My Skill", content: "x" }, { type: "file", title: ".claude/skills/my-skill/scripts/run.sh", content: "#!/bin/sh" }, { type: "file", title: ".claude/skills/loose/a.md", content: "a" }]);
+    assert.deepEqual(paths(["claude"], b), [".claude/skills/loose/a.md", ".claude/skills/my-skill/SKILL.md", ".claude/skills/my-skill/scripts/run.sh"]);
+    assert.deepEqual(paths(["codex"], b).filter((p) => p !== "AGENTS.md"), [".agents/skills/my-skill/SKILL.md", ".agents/skills/my-skill/scripts/run.sh", ".claude/skills/loose/a.md"]);
+    assert.deepEqual(out(["codex", "cursor"], b)[".agents/skills/my-skill/scripts/run.sh"].tools, ["codex", "cursor"]);
   },
   "detecta as IAs pelo repositório e pela máquina": () => {
     const has = (...l) => (p) => l.includes(p);
