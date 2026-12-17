@@ -1,75 +1,58 @@
-# origem-adapters
+# rafty-adapters
 
-**Traduz um Brain do Origem para a config nativa de cada IA e aplica no seu repo com merge seguro.** Recebe o export do Brain (o que `GET /pull?format=json` devolve) e gera os arquivos que cada ferramenta lê — depois grava no disco preservando o que é seu.
-
-Repositório **independente** (não-monorepo), ESM, TypeScript. A lib não tem dependências de runtime.
-
-## CLI: `origem-apply`
-
-Materializa seu Brain nos arquivos de config do projeto atual.
-
-```bash
-# leitura via token (link "Conectar com IA" no app Origem)
-ORIGEM_TOKEN=org_live_... npx origem-apply --dry-run
-ORIGEM_TOKEN=org_live_... npx origem-apply --targets claude
-```
-
-| Opção | Efeito |
-|-------|--------|
-| `--token <t>` | Token de leitura (ou env `ORIGEM_TOKEN`). |
-| `--api <url>` | Base da API (ou env `ORIGEM_API_URL`). Default: produção. |
-| `--out <dir>` | Diretório destino. Default: diretório atual. |
-| `--targets <alvos>` | Preset (`all`\|`claude`\|`universal`) ou lista: `claude,cursor,mcp`. |
-| `--dry-run` | Só mostra o plano (`＋` criar, `~` atualizar, `=` sem mudança). |
-| `--allow-privileged` | Grava também os arquivos privilegiados (veja abaixo). |
-
-**Segurança — arquivos privilegiados.** `.claude/settings.json` (hooks executam shell, `env` pode ter segredos) e `.mcp.json` com servidores `command` (processos spawnados na sua máquina) são **pulados por padrão**. Revise com `--dry-run` e libere conscientemente com `--allow-privileged`.
-
-## Alvos suportados
-
-| Alvo | Gera | Estratégia |
-|------|------|-----------|
-| `agents` | `AGENTS.md` (canônico: Codex, Cursor, Copilot, Gemini, Windsurf…) | managed-block |
-| `claude` | `CLAUDE.md` | managed-block |
-| `gemini` | `GEMINI.md` | managed-block |
-| `copilot` | `.github/copilot-instructions.md` | managed-block |
-| `cursor` | `.cursor/rules/<slug>.mdc` (um por regra, frontmatter MDC) | whole-file |
-| `mcp` | `.mcp.json` (junta cards `mcp` em `mcpServers`) | merge-json |
-| `claude-settings` | `.claude/settings.json` (cards `harness`) | merge-json |
-| `claude-skills` | `.claude/skills/<slug>/SKILL.md` (cards `skill`) | whole-file |
-| `claude-commands` | `.claude/commands/<slug>.md` (cards `prompt`) | whole-file |
-| `claude-agents` | `.claude/agents/<slug>.md` (cards `agent`) | whole-file |
-
-Presets: `claude` = todas as superfícies do Claude Code; `universal` = só `AGENTS.md`; `all` = tudo.
-
-## Estratégias de escrita
-
-- **managed-block** — injeta entre marcadores `<!-- ORIGEM:START/END -->` e **preserva** o resto do arquivo (suas anotações no CLAUDE.md/AGENTS.md sobrevivem). Idempotente.
-- **merge-json** — deep-merge no JSON existente: objetos recursivos, arrays concatenados+dedup, escalar do Origem vence. Mantém suas chaves.
-- **whole-file** — arquivos dos quais o Origem é dono; sobrescreve.
-
-## Uso como biblioteca
+Traduz um harness do Rafty para os arquivos que cada IA lê. Só funções puras, sem
+dependência de runtime: o CLI usa para gravar no disco e o site usa para mostrar o
+que cada IA recebe.
 
 ```ts
-import { adapt, plan } from "origem-adapters";
-import { fetchBrain } from "origem-adapters";
+import { adapt, gaps } from "rafty-adapters";
 
-const brain = await fetchBrain({ token: process.env.ORIGEM_TOKEN! });
-const files = adapt(brain, ["claude", "cursor"]);   // OutputFile[] { target, path, content, risk, strategy }
-
-// engine puro (sem IO) — você fornece o leitor de disco:
-const planned = plan(files, (p) => readFileMaybe(p));  // PlannedFile[] { action, content, risk, ... }
+adapt(brain, ["claude", "cursor"]); // [{ path, content, risk, strategy, tools, cards }]
+gaps(brain, ["cursor"]);            // o que o Cursor não consegue cumprir
 ```
 
-## Build e teste
+## O que cada IA recebe
+
+Conferido na documentação de cada uma em 2026-12-16.
+
+| IA | Instruções | Skills e comandos | Subagentes | MCP | Bloqueios |
+|---|---|---|---|---|---|
+| `claude` | `CLAUDE.md` | `.claude/skills`, `.claude/commands` | `.claude/agents/*.md` | `.mcp.json` | `.claude/settings.json` |
+| `codex` | `AGENTS.md` | `.agents/skills` | `.codex/agents/*.toml` | `.codex/config.toml` | `.codex/rules/rafty.rules` (só comandos) |
+| `cursor` | `AGENTS.md` | `.agents/skills` | `.cursor/agents/*.md` | `.cursor/mcp.json` | só texto |
+| `copilot` | `AGENTS.md` | `.github/skills` | `.github/agents/*.agent.md` | `.mcp.json` | só texto |
+| `antigravity` | `AGENTS.md` | `.agents/skills` | `.agents/agents/*.md` | `.agents/mcp_config.json` | só texto |
+| `devin` (Windsurf) | `AGENTS.md` | `.agents/skills` | `.devin/agents/*.md` | `.devin/mcp_config.json` | `.devin/config.json` |
+| `agents` (as outras) | `AGENTS.md`, com o índice das skills | `.agents/skills` | não | não | só texto |
+
+- Arquivo que serve a várias IAs sai uma vez, com todas em `tools`.
+- Comando vira skill com `disable-model-invocation` fora do Claude Code, porque as
+  outras ferramentas aposentaram comandos.
+- Modelo, hooks e `env` da peça de runtime são do Claude Code e não atravessam.
+- Todo bloqueio também é escrito no `AGENTS.md`. Onde a ferramenta não barra de
+  verdade, `gaps()` devolve `limits`.
+- `allow` não atravessa: libera comando sem perguntar, e cada ferramenta já decide
+  isso com a pessoa.
+- Formato sem documentação não é adivinhado: fica de fora e vira `gap`.
+
+## Risco e escrita
+
+`risk: "privileged"` marca o que sobe processo (MCP com `command`), roda shell ou
+libera permissão. Quem grava tem que pedir confirmação.
+
+| `strategy` | Como gravar |
+|---|---|
+| `managed-block` | Entre marcadores, sem tocar no resto do arquivo |
+| `managed-toml` | Idem, com marcador `#`. Antes, `dropTables()` tira o que o usuário já declarou |
+| `merge-json` | Fundido ao JSON que existe |
+| `whole-file` | O arquivo é do Rafty |
+
+## Testes
 
 ```bash
 npm install
-npm test     # build + testes do adapt() e do engine de aplicação
+npm test
 ```
 
-## Roadmap
-
-- `.mdc` do Cursor com `globs`/`alwaysApply` derivados das tags do card.
-- Novos alvos: Amazon Q (`.amazonq/rules`), Windsurf (`.windsurf/rules`), Kiro (`.kiro/steering`), Warp.
-- Assinatura HMAC do payload verificada antes de aplicar.
+O site guarda uma cópia da saída em `rafty-web/src/lib/adapters`. Depois de mudar
+algo aqui, rode `npm run sync:adapters` no `rafty-web`.
