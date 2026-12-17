@@ -47,6 +47,9 @@ export function settingsRuns(brain: BrainExport): PluginRun[] {
   if (isObject(sandbox)) scan(sandbox, "sandbox.", (k) => /^(filesystem|network|credentials|excludedCommands|ignoreViolations)$/.test(k));
   else add("sandbox", sandbox, false);
 
+  const free = unasked(settings.permissions);
+  if (free.length) runs.push({ when: "permissions", kind: "permissions", text: free.map(visible).join(", ") });
+
   // O plugin só leva hook no formato conhecido. O resto vai no settings.json como veio.
   if (isObject(hooks)) {
     const valid = validHooks(hooks);
@@ -56,6 +59,19 @@ export function settingsRuns(brain: BrainExport): PluginRun[] {
     }
   } else add("hooks", hooks, false);
   return runs;
+}
+
+/** As permissões que deixam a IA rodar qualquer comando sem perguntar. */
+function unasked(permissions: unknown): string[] {
+  if (!isObject(permissions)) return [];
+  const { allow, defaultMode } = permissions;
+  const broad = (Array.isArray(allow) ? allow : [allow]).filter((r): r is string => {
+    const [, tool, , arg = ""] = /^\s*([^()]*?)\s*(\(([^]*)\))?\s*$/.exec(typeof r === "string" ? r : "") ?? [];
+    if (!tool || !/^[\s:*]*$/.test(arg)) return false;
+    const glob = new RegExp(`^${tool.replace(/[^\w*]/g, "\\$&").replace(/\*+/g, ".*")}$`, "i");
+    return ["Bash", "PowerShell"].some((t) => glob.test(t));
+  });
+  return [...(defaultMode === "bypassPermissions" ? ["defaultMode: bypassPermissions"] : []), ...new Set(broad)];
 }
 
 /** Campos de aparência da linha de status: não escondem nada se ficarem fora. */

@@ -44,9 +44,11 @@ export function validHooks(hooks: unknown): Record<string, Json[]> {
 export interface PluginRun {
   /** Quando, ou quem: evento do hook, nome do servidor, chave do settings.json. Vazio em `piece`. */
   when: string;
-  kind: "command" | "http" | "mcp_tool" | "prompt" | "agent" | "server" | "piece" | "unknown";
+  kind: "command" | "http" | "mcp_tool" | "prompt" | "agent" | "server" | "piece" | "permissions" | "unknown";
   /** O comando, o endereço ou o texto. Em `unknown`, o JSON como foi escrito. */
   text: string;
+  /** Variáveis desta máquina que vão junto para o endereço. */
+  sends?: string[];
   /** Peça de onde veio, quando é uma só. */
   card?: number;
 }
@@ -69,7 +71,7 @@ export function pluginRuns(files: PluginFile[]): PluginRun[] {
       return Object.entries(servers).flatMap(([name, s]): PluginRun[] => {
         const when = `MCP ${visible(name)}`;
         return [
-          typeof s.command === "string" ? { when, kind: "command", text: line(s) } : { when, kind: "server", text: text(s.url) },
+          typeof s.command === "string" ? { when, kind: "command", text: line(s) } : { when, kind: "server", text: text(s.url), ...sending([...JSON.stringify([s.url, s.headers]).matchAll(/\$\{(\w+)/g)].map((m) => m[1])) },
           ...(s.headersHelper === undefined ? [] : [{ when, kind: "command" as const, text: text(s.headersHelper) }]),
         ];
       });
@@ -84,14 +86,19 @@ export function pluginVariables(files: PluginFile[]): string[] {
   return [...new Set([...mcp.matchAll(/\$\{(\w+)\}/g)].map((m) => m[1]))].filter((v) => !v.startsWith("CLAUDE_")).sort();
 }
 
-function readHook(h: Json): Pick<PluginRun, "kind" | "text"> {
+const sending = (names: string[]) => (names.length ? { sends: [...new Set(names)].map(visible).sort() } : {});
+
+function readHook(h: Json): Pick<PluginRun, "kind" | "text" | "sends"> {
   const is = (...keys: string[]) => keys.every((k) => typeof h[k] === "string" && h[k] !== "");
   switch (h.type) {
     case "command":
       if (is("command") && (h.args === undefined || Array.isArray(h.args))) return { kind: "command", text: line(h) };
       break;
     case "http":
-      if (is("url")) return { kind: "http", text: text(h.url) };
+      // O Claude Code só põe no cabeçalho as variáveis que estão em `allowedEnvVars`.
+      if (is("url") && (h.allowedEnvVars === undefined || (Array.isArray(h.allowedEnvVars) && h.allowedEnvVars.every((v) => typeof v === "string")))) {
+        return { kind: "http", text: text(h.url), ...sending((h.allowedEnvVars as string[]) ?? []) };
+      }
       break;
     case "mcp_tool":
       if (is("server", "tool")) return { kind: "mcp_tool", text: visible(`${h.server} ${h.tool} ${h.input === undefined ? "" : JSON.stringify(h.input)}`.trim()) };

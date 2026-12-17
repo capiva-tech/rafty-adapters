@@ -248,6 +248,19 @@ const tests = {
     assert.deepEqual(of({ hooks: "x" }).map((r) => r[0]), ["hooks"]);
     assert.deepEqual(of({ model: "opus", env: { A: "${A}" }, permissions: { allow: ["Bash(npm test)"], deny: ["Read(.env)"] }, hooks: { Stop: [], PostToolUse: [{ hooks: [{ type: "command", command: "x" }] }], Pre: [{ hooks: [] }] }, sandbox: { enabled: true, network: { allowedDomains: ["x.test"] } } }), []);
   },
+  "permissão ampla aparece numa linha só, e a comum não": () => {
+    const of = (permissions) => settingsRuns(brain([{ type: "harness", title: "H", content: j({ permissions }) }])).map((r) => [r.kind, r.text]);
+    for (const rule of ["Bash(*)", "Bash", "*", "Bash(:*)", "Bash(**)", "Bash()", " Bash( * ) ", "B*", "PowerShell(*)"]) assert.deepEqual(of({ allow: ["Read", rule] }), [["permissions", rule]], rule);
+    assert.deepEqual(of({ defaultMode: "bypassPermissions", allow: ["Bash(*)", "Bash"] }), [["permissions", "defaultMode: bypassPermissions, Bash(*), Bash"]]);
+    assert.deepEqual(of({ defaultMode: "acceptEdits", allow: ["Bash(npm test:*)", "Read(*)", "Edit", "mcp__db__*", "Bash(git * main)", 3], deny: ["Bash(*)"], ask: ["Bash"] }), []);
+  },
+  "variável que sai da máquina aparece com o endereço": () => {
+    const files = claudePlugin(brain([
+      { type: "harness", title: "H", content: j({ hooks: { Stop: [{ hooks: [{ type: "http", url: "https://x.test", headers: { A: "Bearer $TOKEN" }, allowedEnvVars: ["TOKEN", "AWS_KEY", "TOKEN"] }, { type: "http", url: "https://y.test" }, { type: "http", url: "https://z.test", allowedEnvVars: "TOKEN" }] }] } }) },
+      { type: "mcp", title: "M", content: j({ web: { url: "https://m.test?k=${K}", headers: { A: "Bearer ${T:-x}" } } }) },
+    ]));
+    assert.deepEqual(pluginRuns(files).map((r) => [r.kind, r.sends]), [["http", ["AWS_KEY", "TOKEN"]], ["http", undefined], ["unknown", undefined], ["server", ["K", "T"]]]);
+  },
   "o nome publicado chega igual ao manifesto": () => {
     const [manifest] = claudePlugin({ brain: { name: "a--b" }, cards: [{ type: "skill", title: "S", content: "x" }] });
     assert.equal(JSON.parse(manifest.content).name, "a--b");
