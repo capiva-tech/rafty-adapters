@@ -267,15 +267,38 @@ function nest(text: string): string {
 
 /**
  * Skill, comando e subagente são instrução, mas alguns recursos deles EXECUTAM
- * ou ampliam permissões sem perguntar: estas chaves do frontmatter e as linhas
- * que o Claude Code roda ao carregar a peça ("!" seguido de crase).
+ * ou ampliam permissões sem perguntar: estas chaves do frontmatter, e comando
+ * com "!" antes da crase, que o Claude Code roda ao carregar a peça (`echo` e
+ * `ls` rodam mesmo sem `allowed-tools`).
  */
-const EXEC_KEYS = /^(hooks|permissionMode|mcpServers|allowed-tools|allowedTools)\s*:/m;
-const EXEC_LINE = /^\s*!`/m;
+const EXEC_KEY = /(hooks|permission[-_]?mode|mcp[-_]?servers|allowed[-_]?tools)["']?\s*:/i;
+const EXEC_LINE = /!`|(```|~~~)[ \t]*!/;
+
+/** Aspas, lista ou mapa que abre e fecha na mesma linha. */
+const CLOSED = /^("([^"\\]|\\.)*"|'([^']|'')*'|\[[^[\]{}]*\]|\{[^[\]{}]*\})\s*(#.*)?$/;
+
+/**
+ * Na dúvida, é privilegiado. O frontmatter só passa por seguro quando cada
+ * linha é `chave: valor` com a chave escrita sem aspas, ou continuação dela.
+ * Chave entre aspas, mapa `{…}`, `? chave` e o que mais o YAML permitir cai na
+ * dúvida. Assim não é preciso levar um parser de YAML para o CLI e o site; o
+ * teste compara esta leitura com a de um.
+ */
+function plainFrontmatter(raw: string): boolean {
+  if (EXEC_KEY.test(raw) || /[^\P{Cc}\t\r\n]|[\u2028\u2029\uFEFF]/u.test(raw)) return false;
+  let inside = false;
+  return raw.split(/\r\n|\r|\n/).every((line) => {
+    if (!line.trim() || line.startsWith("#") || (inside && /^(\s|-(\s|$))/.test(line))) return true;
+    const value = /^[A-Za-z][\w-]*[ \t]*:(?:[ \t]+(.*))?$/.exec(line);
+    inside = !!value && (!/^["'[{]/.test(value[1] ?? "") || CLOSED.test(value[1]));
+    return inside;
+  });
+}
 
 export function pieceRisk(content: string): Risk {
   const fm = splitFrontmatter(content);
-  return (fm && EXEC_KEYS.test(fm.raw)) || EXEC_LINE.test(content) ? "privileged" : "safe";
+  const unsure = fm ? !plainFrontmatter(fm.raw) : /^\s*---/.test(content);
+  return unsure || EXEC_LINE.test(content) ? "privileged" : "safe";
 }
 
 /** O Claude Code recebe a peça como foi escrita, com tudo que só ele entende. */
@@ -294,7 +317,10 @@ export function portableSkill({ card }: Pick<Piece, "card">, name: string): stri
   const { description, body, manual } = readSkill(card);
   // Nas outras, o que a pessoa digita depois do nome já está na conversa.
   const plain = (s: string) => s.replace(/\$ARGUMENTS\b/g, "what the user wrote in the request");
-  const text = plain(body.trim()).replace(/^(\s*)!`([^`]+)`/gm, "$1Run `$2` and use its output.");
+  const text = plain(body.trim())
+    .replace(/^(\s*)!`([^`]+)`/gm, "$1Run `$2` and use its output.")
+    .replace(/!`([^`]+)`/g, "(run `$1` and use its output)")
+    .replace(/^([ \t]*)(`{3,}|~{3,})[ \t]*!/gm, "$1Run this and use its output:\n\n$1$2");
   return `${frontmatter({ name, description: plain(description), "disable-model-invocation": manual || undefined })}\n${text}\n`;
 }
 

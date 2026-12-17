@@ -35,6 +35,15 @@ Conferido na documentação de cada uma em 2026-12-16.
   isso com a pessoa.
 - Formato sem documentação não é adivinhado: fica de fora e vira `gap`.
 
+## Plugin do Claude Code
+
+`claudePlugin(brain)` devolve os arquivos de um plugin (skills, comandos, subagentes,
+hooks e MCP), ou `[]` se o harness não tem nada disso. Instruções, regras, permissões
+e modelo não cabem num plugin. `pluginRuns(files)` lista o que ele roda ou contata
+sozinho, e `pluginVariables(files)`, as variáveis que os servidores MCP esperam.
+`settingsRuns(brain)` lista o que só o `connect` traz: as chaves do `settings.json` que
+rodam comando (`EXEC_SETTINGS`) e as que não conhecemos.
+
 ## Risco e escrita
 
 `risk: "privileged"` marca o que sobe processo (MCP com `command`), roda shell ou
